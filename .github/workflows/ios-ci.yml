@@ -27,6 +27,9 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Build llama.cpp XCFramework
+        run: ./scripts/setup-plamo.sh
+
       - name: Build
         run: |
           set -o pipefail
