@@ -10,8 +10,20 @@ struct PassageInputView: View {
     @AppStorage("includeBasicWords") private var includeBasicWords = false
     @State private var result: ExtractionResult?
     @State private var extractionTask: Task<Void, Never>?
+    @State private var urlText = ""
+    @State private var isImporting = false
+    @State private var importTask: Task<Void, Never>?
+    @State private var importMessage: ImportMessage?
+    @State private var isConfirmingReplace = false
 
     private var problem: PassageInput.Problem? { PassageInput.validate(bodyText) }
+    private var importURL: URL? { CustomSource.normalizedURL(from: urlText) }
+    private var isBusy: Bool { isExtracting || isImporting }
+
+    private enum ImportMessage: Equatable {
+        case truncated
+        case failed(String)
+    }
 
     var body: some View {
         NavigationStack {
@@ -23,6 +35,7 @@ struct PassageInputView: View {
                         Label("英文を探す（英語ニュースのサイト）", systemImage: "globe")
                     }
                 }
+                importSection
                 Section {
                     Toggle("基本語も出題に含める", isOn: $includeBasicWords)
                 } footer: {
@@ -42,13 +55,16 @@ struct PassageInputView: View {
                     footer
                 }
             }
-            .disabled(isExtracting)
+            .disabled(isBusy)
             .overlay {
-                if isExtracting {
-                    ProgressView(progressMessage)
+                if isBusy {
+                    ProgressView(isImporting ? "本文を取り込み中…" : progressMessage)
                         .padding()
                         .background(.regularMaterial, in: .rect(cornerRadius: 12))
                 }
+            }
+            .confirmationDialog("入力中の英文を置き換えますか？", isPresented: $isConfirmingReplace, titleVisibility: .visible) {
+                Button("置き換える", role: .destructive, action: startImport)
             }
             .navigationTitle("英文を追加")
             .navigationBarTitleDisplayMode(.inline)
@@ -56,17 +72,18 @@ struct PassageInputView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("キャンセル") {
                         extractionTask?.cancel()
+                        importTask?.cancel()
                         dismiss()
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("抽出", action: startExtraction)
-                        .disabled(problem != nil || isExtracting || !services.status.isReady)
+                        .disabled(problem != nil || isBusy || !services.status.isReady)
                 }
             }
             // 全画面広告が重なると onDisappear が呼ばれるため、そこではキャンセルしない。
             // 抽出中はスワイプで閉じられないようにし、止めるのは「キャンセル」ボタンだけにする
-            .interactiveDismissDisabled(isExtracting)
+            .interactiveDismissDisabled(isBusy)
             .onAppear { services.extractionAd.preload() }
             .navigationDestination(item: $result) { result in
                 ExtractionReviewView(
@@ -76,6 +93,61 @@ struct PassageInputView: View {
                 ) {
                     dismiss()
                 }
+            }
+        }
+    }
+
+    private var importSection: some View {
+        Section {
+            TextField("https://…", text: $urlText)
+                .keyboardType(.URL)
+                .textContentType(.URL)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.go)
+                .onSubmit(requestImport)
+            Button("本文を取り込む", systemImage: "square.and.arrow.down", action: requestImport)
+                .disabled(importURL == nil || isBusy)
+        } header: {
+            Text("URL から取り込む")
+        } footer: {
+            switch importMessage {
+            case .truncated:
+                Text("記事が長いため、先頭の\(PassageInput.maxLength)文字までを取り込みました")
+            case .failed(let message):
+                Text(message).foregroundStyle(.red)
+            case nil:
+                Text("記事の本文だけを取り出して下の英文欄に入れます。取り込んだあと不要な部分は消せます")
+            }
+        }
+    }
+
+    private func requestImport() {
+        guard importURL != nil, !isBusy else { return }
+        if bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            startImport()
+        } else {
+            isConfirmingReplace = true
+        }
+    }
+
+    private func startImport() {
+        guard let url = importURL, !isBusy else { return }
+        isImporting = true
+        importMessage = nil
+        importTask = Task {
+            defer { isImporting = false }
+            do {
+                let article = try await ArticleFetcher().fetch(url)
+                bodyText = article.body
+                if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    title = article.title
+                }
+                importMessage = article.isTruncated ? .truncated : nil
+            } catch is CancellationError {
+                return
+            } catch {
+                importMessage = .failed((error as? ArticleFetchError ?? .loadFailed).errorDescription ?? "")
             }
         }
     }
