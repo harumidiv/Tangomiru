@@ -8,13 +8,6 @@ nonisolated enum VocabExportFormat: String, CaseIterable, Identifiable, Sendable
     case anki
 
     var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .csv: "CSV で書き出す"
-        case .anki: "Anki 用に書き出す"
-        }
-    }
 }
 
 /// 書き出す1語分

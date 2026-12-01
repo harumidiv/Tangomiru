@@ -11,6 +11,7 @@ struct PassageDetailView: View {
     @AppStorage("quizScope") private var quizScopeRaw = QuizScope.auto.rawValue
     @State private var isQuizPresented = false
     @State private var isStudyPresented = false
+    @State private var isExportPresented = false
     private let studyAnalyzer = TranslateThenExplainAnalyzer.standard
 
     private var quizLength: Binding<QuizLength> {
@@ -56,18 +57,8 @@ struct PassageDetailView: View {
     }
 
     /// 出題ONの語を、単語一覧と同じ並び（本文に出てくる順）で書き出す
-    @ViewBuilder
-    private var exportSection: some View {
-        let rows = passage.sortedItems.filter(\.isEnabled).map { VocabExportRow(card: $0.quizCard(body: passage.body)) }
-        Section("単語帳を書き出す（出題ONの\(rows.count)語）") {
-            ForEach(VocabExportFormat.allCases) { format in
-                let file = VocabExportFile(title: passage.title, rows: rows, format: format)
-                ShareLink(item: file, preview: SharePreview(file.fileName)) {
-                    Label(format.label, systemImage: format == .csv ? "tablecells" : "rectangle.stack")
-                }
-                .disabled(rows.isEmpty)
-            }
-        }
+    private var exportRows: [VocabExportRow] {
+        passage.sortedItems.filter(\.isEnabled).map { VocabExportRow(card: $0.quizCard(body: passage.body)) }
     }
 
     var body: some View {
@@ -126,6 +117,7 @@ struct PassageDetailView: View {
                 } label: {
                     Label("単語一覧（\(passage.items.count)語）", systemImage: "list.bullet")
                 }
+                Button("単語帳を書き出す（CSV・Anki）", systemImage: "square.and.arrow.up") { isExportPresented = true }
             }
         }
         .navigationTitle(passage.title)
@@ -133,7 +125,7 @@ struct PassageDetailView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu("その他", systemImage: "ellipsis") {
-                    exportSection
+                    Button("単語帳を書き出す", systemImage: "square.and.arrow.up") { isExportPresented = true }
                     Button("この英文を削除", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
                 }
             }
@@ -142,6 +134,11 @@ struct PassageDetailView: View {
             Button("削除", role: .destructive, action: deletePassage)
         } message: {
             Text("単語の学習記録も一緒に削除されます。この操作は取り消せません。")
+        }
+        .sheet(isPresented: $isExportPresented) {
+            NavigationStack {
+                VocabExportView(title: passage.title, rows: exportRows) { isExportPresented = false }
+            }
         }
         .fullScreenCover(isPresented: $isStudyPresented) {
             SentenceStudyView(passage: passage)
