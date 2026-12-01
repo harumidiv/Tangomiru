@@ -55,6 +55,21 @@ struct PassageDetailView: View {
         services.plamoModel.isReady || studyAnalyzer.canExplain
     }
 
+    /// 出題ONの語を、単語一覧と同じ並び（本文に出てくる順）で書き出す
+    @ViewBuilder
+    private var exportSection: some View {
+        let rows = passage.sortedItems.filter(\.isEnabled).map { VocabExportRow(card: $0.quizCard(body: passage.body)) }
+        Section("単語帳を書き出す（出題ONの\(rows.count)語）") {
+            ForEach(VocabExportFormat.allCases) { format in
+                let file = VocabExportFile(title: passage.title, rows: rows, format: format)
+                ShareLink(item: file, preview: SharePreview(file.fileName)) {
+                    Label(format.label, systemImage: format == .csv ? "tablecells" : "rectangle.stack")
+                }
+                .disabled(rows.isEmpty)
+            }
+        }
+    }
+
     var body: some View {
         let stats = passage.stats
         List {
@@ -118,6 +133,7 @@ struct PassageDetailView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu("その他", systemImage: "ellipsis") {
+                    exportSection
                     Button("この英文を削除", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
                 }
             }
