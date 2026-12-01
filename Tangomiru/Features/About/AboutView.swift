@@ -55,6 +55,7 @@ nonisolated struct BundledLicense: Identifiable, Hashable {
         BundledLicense(title: "PLaMoコミュニティライセンス契約", fileName: "PLaMoCommunityLicense-ja"),
         BundledLicense(title: "PLaMo Community License Agreement", fileName: "PLaMoCommunityLicense-en"),
         BundledLicense(title: "llama.cpp (MIT License)", fileName: "llama.cpp-LICENSE"),
+        BundledLicense(title: "Readability.js (Apache License 2.0)", fileName: "Readability-LICENSE"),
     ]
 
     var text: String? {

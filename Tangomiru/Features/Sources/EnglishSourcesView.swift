@@ -12,7 +12,7 @@ struct EnglishSourcesView: View {
     var body: some View {
         List {
             Section {
-                Label("気になる記事の本文をコピーして、「英文を追加」に貼り付けてください", systemImage: "doc.on.clipboard")
+                Label("気になる記事の URL か本文をコピーして、「英文を追加」に貼り付けてください", systemImage: "doc.on.clipboard")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
